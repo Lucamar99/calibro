@@ -1,0 +1,51 @@
+name: Build e release Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installa Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Pacchetto zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/Calibro.exe dist/
+          Copy-Item LEGGIMI.txt, LICENSES.txt dist/
+          Compress-Archive -Path dist/* -DestinationPath Calibro-Windows.zip -Force
+
+      - name: Artefatto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Calibro-Windows
+          path: Calibro-Windows.zip
+
+      - name: Pubblica release (solo sui tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Calibro-Windows.zip
+            dist/Calibro.exe
+          generate_release_notes: true
