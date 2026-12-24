@@ -1,0 +1,28 @@
+CALIBRO. - calibrazione stick Xbox 360
+======================================
+
+Un solo file: Calibro.exe. Non serve installare niente e non serve
+scaricare altro: il filtro e' gia' dentro l'eseguibile.
+
+Come si usa (3 passi):
+1. Avvia "Calibro.exe" (puoi tenerlo dove vuoi, anche sul desktop).
+2. Collega il controller, premi un pulsante sul pad e premi
+   "Misura il drift": lascia gli stick fermi 5 secondi e applica
+   i valori proposti (oppure regola gli slider a mano).
+3. Premi "+ Aggiungi gioco" e scegli il file .exe del gioco che drifta.
+   Da quel momento il gioco riceve la zona morta impostata, anche
+   lanciandolo da Aster. Nelle cartelle dei giochi trovi calibro.ini
+   con i valori. Per togliere il filtro, premi "Rimuovi" nell'elenco:
+   i file originali eventualmente messi da parte vengono ripristinati.
+
+Tema chiaro o scuro: interruttore CHIARO/SCURO nella colonna sinistra,
+la scelta viene ricordata.
+
+Impostazioni e lista giochi stanno in %APPDATA%\Calibro\calibro.json,
+le stesse della versione precedente: se aggiorni, non perdi niente.
+La vecchia cartella dell'app puoi cancellarla.
+
+Attenzione: non usarlo nei giochi online con anti-cheat.
+
+Se Windows mostra "Windows ha protetto il PC" (SmartScreen) perche'
+l'app non e' firmata: "Ulteriori informazioni" -> "Esegui comunque".
