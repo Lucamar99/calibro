@@ -1,12 +1,15 @@
 //! Calibro in Rust: unico eseguibile portatile, interfaccia Misto A
 //! (editoriale-tecnica: colonna CALI/BRO., griglia millimetrata, arancio
-//! segnale, scale graduate) disegnata con egui.
+//! segnale, scale graduate) disegnata con egui. Interfaccia bilingue
+//! inglese/italiano: i testi stanno in `i18n.rs`.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod core;
+mod i18n;
 
-use core::{Game, Settings, State};
+use core::{Game, Lang, Settings, State};
+use i18n::{fmt1, fmt2, strings, Strings};
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect,
     Response, Sense, Stroke, StrokeKind, Vec2,
@@ -227,19 +230,36 @@ impl CalibroApp {
                 });
             }
             app.state.settings = Settings { left: 15.0, right: 17.0, anti: 0.0 };
+            // Stati demo per gli screenshot di verifica.
+            if std::env::var("CALIBRO_DEMO_EMPTY").is_ok() {
+                app.state.games.clear();
+            }
+            if std::env::var("CALIBRO_DEMO_MISSING").is_ok() {
+                app.demo_games = false; // stato reale: cartelle inesistenti
+            }
+            if std::env::var("CALIBRO_DEMO_PROPOSED").is_ok() {
+                app.proposed = Some((17.0, 19.0, 0.14, 0.155));
+            }
         }
         if loaded.imported_legacy || !loaded.migrated_games.is_empty() {
+            let t = app.t();
             let msg = if loaded.migrated_games.is_empty() {
-                "Impostazioni e giochi importati dalla versione precedente.".to_string()
+                t.imported_legacy.to_string()
             } else {
-                format!(
-                    "Impostazioni e giochi importati dalla versione precedente. File aggiornati in: {}. Ora nelle cartelle c'è calibro.ini.",
-                    loaded.migrated_games.join(", ")
-                )
+                fmt1(t.imported_legacy_migrated, loaded.migrated_games.join(", "))
             };
             app.toast(msg);
         }
         app
+    }
+
+    fn lang(&self) -> Lang {
+        // load_state valorizza sempre la lingua; En è il ripiego sicuro.
+        self.state.language.unwrap_or(Lang::En)
+    }
+
+    fn t(&self) -> &'static Strings {
+        strings(self.lang())
     }
 
     fn palette(&self) -> Palette {
@@ -267,8 +287,8 @@ impl CalibroApp {
         #[cfg(windows)]
         {
             let picked = rfd::FileDialog::new()
-                .set_title("Scegli l'eseguibile del gioco")
-                .add_filter("Eseguibili", &["exe"])
+                .set_title(self.t().pick_game_title)
+                .add_filter(self.t().pick_game_filter, &["exe"])
                 .pick_file();
             let Some(exe) = picked else { return };
             let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
@@ -276,7 +296,7 @@ impl CalibroApp {
             let name = exe
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| "Gioco".into());
+                .unwrap_or_else(|| self.t().default_game_name.into());
             match core::install_game(&dir, &arch, &self.state.settings) {
                 Ok(report) => {
                     let entry = Game {
@@ -299,22 +319,18 @@ impl CalibroApp {
                     }
                     self.save();
                     if report.backed_up.is_empty() {
-                        self.toast(format!(
-                            "Filtro installato in «{name}» ({arch}). Avvialo pure da Aster."
-                        ));
+                        self.toast(fmt2(self.t().filter_installed, &name, &arch));
                     } else {
-                        self.toast(format!(
-                            "Filtro installato in «{name}». I file che c'erano già sono stati messi da parte e li ripristino se rimuovi."
-                        ));
+                        self.toast(fmt1(self.t().filter_installed_backed_up, &name));
                     }
                 }
                 Err(e) => {
-                    self.toast(format!("Non sono riuscito a scrivere nella cartella del gioco: {e}"))
+                    self.toast(fmt1(self.t().install_failed, &e))
                 }
             }
         }
         #[cfg(not(windows))]
-        self.toast("Anteprima: apri l'app su Windows per aggiungere giochi.");
+        self.toast(self.t().preview_add_game);
     }
 
     fn update_game(&mut self, index: usize) {
@@ -327,9 +343,9 @@ impl CalibroApp {
                 self.state.games[index].settings = Some(self.state.settings);
                 self.state.games[index].updated_at = Some(now_millis());
                 self.save();
-                self.toast(format!("«{name}» aggiornato con la zona morta attuale."));
+                self.toast(fmt1(self.t().game_updated, &name));
             }
-            Err(e) => self.toast(format!("Non sono riuscito ad aggiornare: {e}")),
+            Err(e) => self.toast(fmt1(self.t().update_failed, &e)),
         }
     }
 
@@ -343,14 +359,12 @@ impl CalibroApp {
                 self.state.games.remove(index);
                 self.save();
                 if report.restored.is_empty() {
-                    self.toast(format!("Filtro rimosso da «{name}»."));
+                    self.toast(fmt1(self.t().filter_removed, &name));
                 } else {
-                    self.toast(format!(
-                        "Filtro rimosso da «{name}» e file originali ripristinati."
-                    ));
+                    self.toast(fmt1(self.t().filter_removed_restored, &name));
                 }
             }
-            Err(e) => self.toast(format!("Non sono riuscito a rimuovere: {e}")),
+            Err(e) => self.toast(fmt1(self.t().remove_failed, &e)),
         }
     }
 }
@@ -384,6 +398,32 @@ fn text(painter: &egui::Painter, pos: Pos2, anchor: Align2, s: &str, f: FontId, 
 impl eframe::App for CalibroApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.request_repaint();
+        // Anteprima sviluppo (mai su Windows): CALIBRO_SHOT=/path.ppm
+        // cattura un fotogramma e chiude, per gli screenshot del README.
+        #[cfg(not(windows))]
+        if let Ok(path) = std::env::var("CALIBRO_SHOT") {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static FRAMES: AtomicU32 = AtomicU32::new(0);
+            let n = FRAMES.fetch_add(1, Ordering::SeqCst);
+            if n == 40 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            }
+            let shot = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(image) = shot {
+                let [w, h] = image.size;
+                let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+                for px in &image.pixels {
+                    ppm.extend_from_slice(&[px.r(), px.g(), px.b()]);
+                }
+                let _ = std::fs::write(&path, ppm);
+                std::process::exit(0);
+            }
+        }
         ctx.set_visuals(if self.state.dark_mode {
             egui::Visuals::dark()
         } else {
@@ -447,69 +487,98 @@ impl eframe::App for CalibroApp {
     }
 }
 
+/// Riga toggle editoriale: etichetta a sinistra, due caselle affiancate.
+/// Restituisce il nuovo valore se l'utente ha cliccato l'altra casella.
+fn toggle_row<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    lay: &Layout,
+    th: Palette,
+    y: f32,
+    label: &str,
+    options: [(&str, T); 2],
+    current: T,
+    id: &'static str,
+) -> Option<T> {
+    text(painter, lay.p(44.0, y + 17.0), Align2::LEFT_CENTER, label, font(lay.f(14.0), "Archivo600"), th.muted);
+    let mut chosen = None;
+    for (i, (opt_label, value)) in options.iter().enumerate() {
+        let rect = lay.r(128.0 + i as f32 * 92.0, y, 88.0, 34.0);
+        let resp = clickable(ui.interact(rect, egui::Id::new((id, i)), Sense::click()));
+        let selected = current == *value;
+        if selected {
+            painter.rect_filled(rect, 0.0, th.button_bg);
+        } else if resp.hovered() {
+            painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(th.orange.r(), th.orange.g(), th.orange.b(), 28));
+        }
+        painter.rect_stroke(rect, 0.0, Stroke::new(lay.f(1.5), th.ink), StrokeKind::Inside);
+        let color = if selected { th.button_text } else if resp.hovered() { th.orange } else { th.ink };
+        text(painter, rect.center(), Align2::CENTER_CENTER, opt_label, font(lay.f(14.0), "Archivo800"), color);
+        if resp.clicked() && !selected {
+            chosen = Some(*value);
+        }
+    }
+    chosen
+}
+
 impl CalibroApp {
     fn draw_aside(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, lay: &Layout, th: Palette, reading: Option<&PadReading>) {
+        let t = self.t();
         // Filetto verticale colonna.
         painter.line_segment(
             [lay.p(350.0, 0.0), lay.p(350.0, 800.0)],
             Stroke::new(lay.f(2.5), th.ink),
         );
-        text(painter, lay.p(44.0, 58.0), Align2::LEFT_CENTER, "CALIBRAZIONE STICK", font(lay.f(15.0), "Archivo600"), th.ink);
+        text(painter, lay.p(44.0, 58.0), Align2::LEFT_CENTER, t.kicker, font(lay.f(15.0), "Archivo600"), th.ink);
         text(painter, lay.p(268.0, 58.0), Align2::LEFT_CENTER, "N.01", font(lay.f(15.0), "Archivo800"), th.orange);
         text(painter, lay.p(40.0, 140.0), Align2::LEFT_CENTER, "CALI", font(lay.f(96.0), "Archivo800"), th.ink);
         text(painter, lay.p(40.0, 232.0), Align2::LEFT_CENTER, "BRO", font(lay.f(96.0), "Archivo800"), th.ink);
         painter.rect_filled(lay.r(262.0, 252.0, 22.0, 22.0), 0.0, th.orange);
         // Sottotitolo a capo manuale.
-        let sub = [
-            "Strumento di calibrazione per",
-            "stick Xbox 360: misura il drift a",
-            "riposo e applica la zona morta,",
-            "gioco per gioco.",
-        ];
+        let sub = t.subtitle;
         for (i, line) in sub.iter().enumerate() {
             text(painter, lay.p(44.0, 322.0 + i as f32 * 27.0), Align2::LEFT_CENTER, line, font(lay.f(19.0), "Archivo"), th.ink);
         }
         // Scheda tecnica.
-        let spec = [("CAMPO", "0–40%"), ("MISURA", "5 SECONDI"), ("FILE", "calibro.ini")];
+        let spec = [(t.spec_range, "0–40%"), (t.spec_measure, t.spec_measure_value), (t.spec_file, "calibro.ini")];
         for (i, (k, v)) in spec.iter().enumerate() {
-            let y = 462.0 + i as f32 * 42.0;
+            let y = 452.0 + i as f32 * 38.0;
             painter.line_segment([lay.p(44.0, y - 20.0), lay.p(306.0, y - 20.0)], Stroke::new(1.0_f32, th.tick));
             text(painter, lay.p(44.0, y), Align2::LEFT_CENTER, k, font(lay.f(14.0), "Archivo600"), th.muted);
             let fam = if *k == "FILE" { "PlexMono" } else { "Archivo800" };
             text(painter, lay.p(306.0, y), Align2::RIGHT_CENTER, v, font(lay.f(16.0), fam), th.ink);
         }
-        painter.line_segment([lay.p(44.0, 566.0), lay.p(306.0, 566.0)], Stroke::new(1.0_f32, th.tick));
-        // Toggle tema, editoriale: TEMA  CHIARO | SCURO.
-        text(painter, lay.p(44.0, 602.0), Align2::LEFT_CENTER, "TEMA", font(lay.f(14.0), "Archivo600"), th.muted);
+        painter.line_segment([lay.p(44.0, 548.0), lay.p(306.0, 548.0)], Stroke::new(1.0_f32, th.tick));
+        // Toggle editoriali: THEME LIGHT | DARK, LANGUAGE EN | IT
+        // (TEMA CHIARO | SCURO, LINGUA EN | IT in italiano).
         let dark = self.state.dark_mode;
-        for (i, (label, is_dark)) in [("CHIARO", false), ("SCURO", true)].iter().enumerate() {
-            let rect = lay.r(120.0 + i as f32 * 95.0, 584.0, 91.0, 36.0);
-            let resp = clickable(ui.interact(rect, egui::Id::new(("theme", is_dark)), Sense::click()));
-            let selected = dark == *is_dark;
-            if selected {
-                painter.rect_filled(rect, 0.0, th.button_bg);
-            } else if resp.hovered() {
-                painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(th.orange.r(), th.orange.g(), th.orange.b(), 28));
-            }
-            painter.rect_stroke(rect, 0.0, Stroke::new(lay.f(1.5), th.ink), StrokeKind::Inside);
-            let color = if selected { th.button_text } else if resp.hovered() { th.orange } else { th.ink };
-            text(painter, rect.center(), Align2::CENTER_CENTER, label, font(lay.f(14.0), "Archivo800"), color);
-            if resp.clicked() && !selected {
-                self.state.dark_mode = *is_dark;
-                self.save();
-            }
+        if let Some(is_dark) = toggle_row(
+            ui, painter, lay, th, 560.0, t.theme_label,
+            [(t.theme_light, false), (t.theme_dark, true)], dark, "theme",
+        ) {
+            self.state.dark_mode = is_dark;
+            self.save();
+        }
+        let lang = self.lang();
+        if let Some(new_lang) = toggle_row(
+            ui, painter, lay, th, 602.0, t.language_label,
+            [("EN", Lang::En), ("IT", Lang::It)], lang, "language",
+        ) {
+            self.state.language = Some(new_lang);
+            self.save();
         }
         // Stato controller.
-        let status_rect = lay.r(44.0, 640.0, 262.0, 46.0);
+        let status_rect = lay.r(44.0, 648.0, 262.0, 44.0);
         painter.rect_filled(status_rect, 0.0, th.surface);
         painter.rect_stroke(status_rect, 0.0, Stroke::new(lay.f(2.0), th.ink), StrokeKind::Inside);
         let (dot, label) = match reading {
-            Some(r) => (th.green, format!("{} · COLLEGATO", clean_pad_name(&r.name))),
-            None => (th.orange, "CONTROLLER NON RILEVATO".to_string()),
+            Some(r) => (th.green, format!("{} · {}", clean_pad_name(&r.name), t.connected)),
+            None => (th.orange, t.controller_not_detected.to_string()),
         };
-        painter.circle_filled(lay.p(68.0, 663.0), lay.f(6.0), dot);
+        painter.circle_filled(lay.p(68.0, 670.0), lay.f(6.0), dot);
         // Il testo deve stare sempre nel riquadro (x 86..294 di progetto):
-        // prima riduci il font, poi accorcia il nome tenendo «· COLLEGATO».
+        // prima riduci il font, poi accorcia il nome tenendo lo stato
+        // («· CONNECTED» / «· COLLEGATO»).
         let max_w = lay.f(208.0);
         let mut size = 14.5_f32;
         let mut label = label;
@@ -520,24 +589,19 @@ impl CalibroApp {
             }
             if size > 11.0 {
                 size -= 0.5;
-            } else if let Some((name, _)) = label.rsplit_once(" · COLLEGATO") {
+            } else if let Some((name, _)) = label.rsplit_once(&format!(" · {}", t.connected)) {
                 let shorter: String = name.chars().take(name.chars().count().saturating_sub(2)).collect();
-                label = format!("{}… · COLLEGATO", shorter.trim_end());
+                label = format!("{}… · {}", shorter.trim_end(), t.connected);
             } else {
                 label = label.chars().take(label.chars().count().saturating_sub(2)).collect();
             }
         }
-        text(painter, lay.p(86.0, 663.0), Align2::LEFT_CENTER, &label, font(lay.f(size), "PlexMono"), th.ink);
-        let warn = [
-            "Attenzione: non usare nei giochi",
-            "online con anti-cheat. Il filtro è una",
-            "DLL nella cartella del gioco e",
-            "potrebbe essere scambiato per un",
-            "cheat.",
-        ];
-        for (i, line) in warn.iter().enumerate() {
-            text(painter, lay.p(44.0, 712.0 + i as f32 * 20.0), Align2::LEFT_CENTER, line, font(lay.f(14.5), "Archivo"), th.muted);
+        text(painter, lay.p(86.0, 670.0), Align2::LEFT_CENTER, &label, font(lay.f(size), "PlexMono"), th.ink);
+        for (i, line) in t.warning.iter().enumerate() {
+            text(painter, lay.p(44.0, 714.0 + i as f32 * 19.0), Align2::LEFT_CENTER, line, font(lay.f(14.5), "Archivo"), th.muted);
         }
+        // Versione, discreta in fondo alla colonna.
+        text(painter, lay.p(306.0, 788.0), Align2::RIGHT_CENTER, concat!("v", env!("CARGO_PKG_VERSION")), font(lay.f(13.0), "PlexMono"), th.muted);
     }
 
     fn draw_main(
@@ -549,17 +613,18 @@ impl CalibroApp {
         reading: Option<&PadReading>,
         axes: [f32; 4],
     ) {
-        text(painter, lay.p(390.0, 62.0), Align2::LEFT_CENTER, "Zona morta", font(lay.f(34.0), "Archivo800"), th.ink);
-        text(painter, lay.p(1130.0, 62.0), Align2::RIGHT_CENTER, "MISURA A RIPOSO ·", font(lay.f(15.0), "PlexMono"), th.muted);
-        text(painter, lay.p(1240.0, 62.0), Align2::RIGHT_CENTER, "5 SECONDI", font(lay.f(15.0), "PlexMono"), th.orange);
+        let t = self.t();
+        text(painter, lay.p(390.0, 62.0), Align2::LEFT_CENTER, t.dead_zone_title, font(lay.f(34.0), "Archivo800"), th.ink);
+        text(painter, lay.p(1130.0, 62.0), Align2::RIGHT_CENTER, t.resting_measurement, font(lay.f(15.0), "PlexMono"), th.muted);
+        text(painter, lay.p(1240.0, 62.0), Align2::RIGHT_CENTER, t.five_seconds, font(lay.f(15.0), "PlexMono"), th.orange);
         painter.line_segment([lay.p(390.0, 92.0), lay.p(1240.0, 92.0)], Stroke::new(lay.f(3.0), th.ink));
 
         let settings = self.state.settings;
         let mut changed = false;
         // (etichetta, numero, centro x, valore, indice shown, mag)
         let sticks = [
-            ("STICK SINISTRO", "01", 565.0, settings.left, 0usize, (axes[0].powi(2) + axes[1].powi(2)).sqrt()),
-            ("STICK DESTRO", "02", 1045.0, settings.right, 1usize, (axes[2].powi(2) + axes[3].powi(2)).sqrt()),
+            (t.left_stick, "01", 565.0, settings.left, 0usize, (axes[0].powi(2) + axes[1].powi(2)).sqrt()),
+            (t.right_stick, "02", 1045.0, settings.right, 1usize, (axes[2].powi(2) + axes[3].powi(2)).sqrt()),
         ];
         let mut new_values = [settings.left, settings.right];
         for (idx, (label, num, cx, value, shown_idx, mag)) in sticks.iter().enumerate() {
@@ -569,11 +634,11 @@ impl CalibroApp {
             // Numero grande + lettura a riposo.
             text(painter, lay.p(cx - 175.0, 452.0), Align2::LEFT_CENTER, &format!("{}", *value as i64), font(lay.f(58.0), "PlexMono"), th.ink);
             text(painter, lay.p(cx - 88.0, 464.0), Align2::LEFT_CENTER, "%", font(lay.f(26.0), "PlexMono"), th.orange);
-            text(painter, lay.p(cx - 52.0, 440.0), Align2::LEFT_CENTER, "zona morta", font(lay.f(17.0), "Archivo600"), th.ink);
+            text(painter, lay.p(cx - 52.0, 440.0), Align2::LEFT_CENTER, t.dead_zone_small, font(lay.f(17.0), "Archivo600"), th.ink);
             let rest = if reading.is_some() {
-                format!("a riposo {}%", (mag * 100.0).round() as i64)
+                fmt1(t.at_rest, (mag * 100.0).round() as i64)
             } else {
-                "a riposo —".to_string()
+                t.at_rest_none.to_string()
             };
             text(painter, lay.p(cx - 52.0, 466.0), Align2::LEFT_CENTER, &rest, font(lay.f(16.0), "Archivo"), th.muted);
             if let Some(v) = slider(ui, painter, lay, th, cx - 175.0, 505.0, 350.0, *value) {
@@ -614,20 +679,16 @@ impl CalibroApp {
         let label = match &self.measuring {
             Some(m) => {
                 let left = m.until.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as i64;
-                format!("Misuro… {left}s")
+                fmt1(t.measuring, left)
             }
-            None => "Misura il drift".to_string(),
+            None => t.measure_drift.to_string(),
         };
         text(painter, btn_draw.center() + Vec2::new(0.0, -lay.f(11.0)), Align2::CENTER_CENTER, &label, font(lay.f(24.0), "Archivo800"), th.on_accent);
-        let hint = if measuring {
-            "non toccare gli stick…"
-        } else {
-            "stick fermi 5 secondi: propongo la zona morta minima"
-        };
+        let hint = if measuring { t.measuring_hint } else { t.measure_hint };
         text(painter, btn_draw.center() + Vec2::new(0.0, lay.f(19.0)), Align2::CENTER_CENTER, hint, font(lay.f(14.5), "Archivo"), th.on_accent);
         if resp.clicked() && !measuring {
             if reading.is_none() {
-                self.toast("Prima collega il controller e premi un pulsante sul pad.");
+                self.toast(self.t().connect_first);
             } else {
                 self.measuring = Some(Measuring {
                     max_l: 0.0,
@@ -639,7 +700,7 @@ impl CalibroApp {
         }
 
         // Anti-zona morta.
-        text(painter, lay.p(850.0, 596.0), Align2::LEFT_CENTER, "Anti-zona morta", font(lay.f(18.0), "Archivo800"), th.ink);
+        text(painter, lay.p(850.0, 596.0), Align2::LEFT_CENTER, t.anti_dead_zone, font(lay.f(18.0), "Archivo800"), th.ink);
         text(painter, lay.p(1240.0, 596.0), Align2::RIGHT_CENTER, &format!("{}%", settings.anti as i64), font(lay.f(17.0), "PlexMono"), th.ink);
         if let Some(v) = slider(ui, painter, lay, th, 864.0, 628.0, 362.0, settings.anti) {
             self.state.settings.anti = v;
@@ -722,9 +783,10 @@ impl CalibroApp {
     }
 
     fn draw_games(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, lay: &Layout, th: Palette) {
+        let t = self.t();
         painter.line_segment([lay.p(390.0, 692.0), lay.p(1240.0, 692.0)], Stroke::new(1.0_f32, th.tick));
-        text(painter, lay.p(390.0, 726.0), Align2::LEFT_CENTER, "Giochi", font(lay.f(22.0), "Archivo800"), th.ink);
-        text(painter, lay.p(390.0, 754.0), Align2::LEFT_CENTER, "calibrati", font(lay.f(22.0), "Archivo800"), th.ink);
+        text(painter, lay.p(390.0, 726.0), Align2::LEFT_CENTER, t.games_title[0], font(lay.f(22.0), "Archivo800"), th.ink);
+        text(painter, lay.p(390.0, 754.0), Align2::LEFT_CENTER, t.games_title[1], font(lay.f(22.0), "Archivo800"), th.ink);
 
         // Pulsante aggiungi.
         let add_rect = lay.r(1060.0, 716.0, 180.0, 52.0);
@@ -742,14 +804,14 @@ impl CalibroApp {
         } else {
             th.button_text
         };
-        text(painter, add_rect.center(), Align2::CENTER_CENTER, "+ Aggiungi gioco", font(lay.f(17.0), "Archivo800"), add_text);
+        text(painter, add_rect.center(), Align2::CENTER_CENTER, t.add_game, font(lay.f(17.0), "Archivo800"), add_text);
         if add_resp.clicked() {
             self.add_game();
         }
 
         if self.state.games.is_empty() {
-            text(painter, lay.p(540.0, 730.0), Align2::LEFT_CENTER, "Nessun gioco ancora.", font(lay.f(17.0), "Archivo"), th.muted);
-            text(painter, lay.p(540.0, 754.0), Align2::LEFT_CENTER, "Aggiungi il primo che ti drifta.", font(lay.f(17.0), "Archivo"), th.muted);
+            text(painter, lay.p(540.0, 730.0), Align2::LEFT_CENTER, t.no_games_yet, font(lay.f(17.0), "Archivo"), th.muted);
+            text(painter, lay.p(540.0, 754.0), Align2::LEFT_CENTER, t.add_first_game, font(lay.f(17.0), "Archivo"), th.muted);
             return;
         }
 
@@ -778,11 +840,20 @@ impl CalibroApp {
             if gs.anti > 0.0 {
                 meta += &format!(" · anti {}%", gs.anti as i64);
             }
-            meta += if status.ok { " · attivo" } else { " · filtro non trovato" };
+            meta += " · ";
+            meta += if status.ok { t.status_active } else { t.status_filter_not_found };
             meta += &format!("  {}", g.arch);
             let meta_color = if status.ok { th.orange } else { th.danger };
-            text(painter, lay.p(x, 746.0), Align2::LEFT_CENTER, &meta, font(lay.f(14.0), "PlexMono"), meta_color);
-            for (j, (label, act)) in [("Aggiorna", "update"), ("Rimuovi", "remove"), ("Cartella", "folder")]
+            // La riga meta deve stare nella sua colonna in entrambe le
+            // lingue: riduci il font finché ci sta.
+            let mut meta_size = 14.0_f32;
+            while meta_size > 10.5
+                && painter.layout_no_wrap(meta.clone(), font(lay.f(meta_size), "PlexMono"), meta_color).size().x > lay.f(248.0)
+            {
+                meta_size -= 0.5;
+            }
+            text(painter, lay.p(x, 746.0), Align2::LEFT_CENTER, &meta, font(lay.f(meta_size), "PlexMono"), meta_color);
+            for (j, (label, act)) in [(t.update, "update"), (t.remove, "remove"), (t.folder, "folder")]
                 .iter()
                 .enumerate()
             {
@@ -829,21 +900,19 @@ impl CalibroApp {
     }
 
     fn draw_overlays(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, lay: &Layout, th: Palette) {
+        let t = self.t();
         // Risultato misura.
         if let Some((left, right, mag_l, mag_r)) = self.proposed {
             let card = lay.r(390.0, 560.0, 850.0, 118.0);
             painter.rect_filled(card.translate(Vec2::new(lay.f(8.0), lay.f(8.0))), 0.0, th.shadow);
             painter.rect_filled(card, 0.0, th.surface);
             painter.rect_stroke(card, 0.0, Stroke::new(lay.f(2.0), th.ink), StrokeKind::Inside);
-            let msg = format!(
-                "A riposo lo stick sinistro arriva al {}% e il destro al {}%.",
+            let msg = fmt2(
+                t.proposed_rest,
                 (mag_l * 100.0).round() as i64,
-                (mag_r * 100.0).round() as i64
+                (mag_r * 100.0).round() as i64,
             );
-            let msg2 = format!(
-                "Con un margine di sicurezza ti consiglio {}% a sinistra e {}% a destra.",
-                left as i64, right as i64
-            );
+            let msg2 = fmt2(t.proposed_advice, left as i64, right as i64);
             text(painter, lay.p(420.0, 592.0), Align2::LEFT_CENTER, &msg, font(lay.f(19.0), "Archivo"), th.ink);
             text(painter, lay.p(420.0, 620.0), Align2::LEFT_CENTER, &msg2, font(lay.f(19.0), "Archivo600"), th.ink);
             let apply_rect = lay.r(420.0, 636.0, 220.0, 34.0);
@@ -856,7 +925,7 @@ impl CalibroApp {
                 th.orange
             };
             painter.rect_filled(apply_rect, 0.0, apply_bg);
-            text(painter, apply_rect.center(), Align2::CENTER_CENTER, "Applica questi valori", font(lay.f(16.0), "Archivo800"), th.on_accent);
+            text(painter, apply_rect.center(), Align2::CENTER_CENTER, t.apply_values, font(lay.f(16.0), "Archivo800"), th.on_accent);
             let dismiss_rect = lay.r(656.0, 636.0, 130.0, 34.0);
             let dismiss = clickable(ui.interact(dismiss_rect, egui::Id::new("dismiss-measure"), Sense::click()));
             if dismiss.hovered() {
@@ -864,13 +933,13 @@ impl CalibroApp {
             }
             let dismiss_color = if dismiss.hovered() { th.orange } else { th.ink };
             painter.rect_stroke(dismiss_rect, 0.0, Stroke::new(lay.f(1.5), dismiss_color), StrokeKind::Inside);
-            text(painter, dismiss_rect.center(), Align2::CENTER_CENTER, "No, grazie", font(lay.f(16.0), "Archivo600"), dismiss_color);
+            text(painter, dismiss_rect.center(), Align2::CENTER_CENTER, t.no_thanks, font(lay.f(16.0), "Archivo600"), dismiss_color);
             if apply.clicked() {
                 self.state.settings.left = left;
                 self.state.settings.right = right;
                 self.proposed = None;
                 self.save();
-                self.toast("Valori applicati. Ora aggiungi un gioco o premi «Aggiorna» su quelli già in elenco.");
+                self.toast(self.t().values_applied);
             } else if dismiss.clicked() {
                 self.proposed = None;
             }
@@ -879,7 +948,12 @@ impl CalibroApp {
         if let Some((msg, since)) = &self.toast {
             if since.elapsed() < Duration::from_millis(4600) {
                 let msg = msg.clone();
-                let width = (msg.chars().count() as f32 * 8.6 + 48.0).min(1120.0);
+                let text_w = painter
+                    .layout_no_wrap(msg.clone(), font(lay.f(15.5), "Archivo600"), th.paper)
+                    .size()
+                    .x
+                    / lay.s;
+                let width = (text_w + 48.0).min(1180.0);
                 let rect = lay.r(640.0 - width / 2.0, 736.0, width, 44.0);
                 painter.rect_filled(rect, lay.f(6.0), th.ink);
                 text(painter, rect.center(), Align2::CENTER_CENTER, &msg, font(lay.f(15.5), "Archivo600"), th.paper);
