@@ -1,76 +1,78 @@
 <div align="center">
 
-<img src="docs/icon.png" width="128" alt="Icona di Calibro">
+<img src="docs/icon.png" width="128" alt="Calibro icon">
 
 # CALIBRO.
 
-**Lo stick smette di muoversi da solo.**
+**Your stick stops moving on its own.**
 
-Misura il drift del controller, imposta la zona morta e applicala gioco per gioco — con un solo eseguibile portatile da ~3 MB, senza installazione, senza driver e senza processi in background.
+Measure your controller's drift, set the dead zone and apply it game by game — with a single portable executable of ~3 MB, no installation, no drivers, no background processes.
+
+**English** · [Italiano](README.it.md)
 
 </div>
 
-![Calibro, tema chiaro](docs/screenshot-light.png)
+![Calibro, light theme](docs/screenshot-light.png)
 
-![Calibro, tema scuro](docs/screenshot-dark.png)
+![Calibro, dark theme](docs/screenshot-dark.png)
 
-## Il problema
+## The problem
 
-Con gli anni gli stick analogici si consumano: a riposo non tornano più esattamente al centro e il personaggio o la telecamera si muovono da soli. È il *drift*. Windows e il driver del controller Xbox 360 non offrono nessuna regolazione della zona morta, e molti giochi non la prevedono: o cambi controller, o convivi col drift.
+Over the years analog sticks wear out: at rest they no longer return exactly to the center, and your character or camera moves on its own. That's *drift*. Windows and the Xbox 360 controller driver offer no dead zone adjustment, and many games don't either: either you replace the controller, or you live with the drift.
 
-Calibro misura quanto derivano davvero i tuoi stick e applica la zona morta minima che cancella il problema, gioco per gioco. Funziona con qualsiasi launcher (Steam, Aster, avvio diretto), perché il filtro vive nella cartella del gioco, non in un programma sempre acceso.
+Calibro measures how much your sticks really drift and applies the minimum dead zone that cancels the problem, game by game. It works with any launcher (Steam, Aster, direct launch), because the filter lives in the game's folder, not in an always-running program.
 
 ## Download
 
-Scarica `Calibro-Windows.zip` dall'ultima [release](../../releases/latest), estrailo e avvia `Calibro.exe`. Non serve installare niente e non serve scaricare altro: il filtro è già dentro l'eseguibile.
+Download `Calibro-Windows.zip` from the latest [release](../../releases/latest), extract it and run `Calibro.exe`. Nothing to install and nothing else to download: the filter is already inside the executable.
 
-> Se Windows mostra «Windows ha protetto il PC» (SmartScreen) perché l'app non è firmata con un certificato a pagamento: **Ulteriori informazioni → Esegui comunque**.
+> If Windows shows "Windows protected your PC" (SmartScreen) because the app is not signed with a paid certificate: **More info → Run anyway**.
 
-## Come si usa
+## How to use
 
-1. **Collega il controller** e premi un pulsante sul pad: Calibro lo rileva e mostra gli stick in tempo reale, con il cerchio della zona morta e la lettura «a riposo» in percentuale.
-2. **Premi «Misura il drift»** e lascia gli stick fermi per 5 secondi. Calibro campiona la posizione a riposo e propone la zona morta minima che cancella il drift, con un piccolo margine di sicurezza. Applicala con un clic, oppure regola gli slider a mano (0–40% per stick, più anti-zona morta opzionale).
-3. **Premi «+ Aggiungi gioco»** e scegli il file `.exe` del gioco che drifta. Calibro rileva da solo se il gioco è a 32 o 64 bit e installa il filtro nella sua cartella. Da quel momento il gioco riceve la zona morta impostata.
-4. Quando cambi i valori, premi **«Aggiorna»** sui giochi in elenco. Con **«Rimuovi»** il filtro sparisce e gli eventuali file originali messi da parte vengono ripristinati esattamente com'erano.
+1. **Connect the controller** and press a button on the pad: Calibro detects it and shows the sticks in real time, with the dead zone circle and the "at rest" reading in percent.
+2. **Press "Measure drift"** and leave the sticks still for 5 seconds. Calibro samples the resting position and suggests the minimum dead zone that cancels the drift, with a small safety margin. Apply it with one click, or adjust the sliders by hand (0–40% per stick, plus optional anti-dead zone).
+3. **Press "+ Add game"** and choose the `.exe` file of the game that drifts. Calibro detects on its own whether the game is 32- or 64-bit and installs the filter in its folder. From that moment the game receives the dead zone you set.
+4. When you change the values, press **"Update"** on the listed games. With **"Remove"** the filter disappears and any original files that were set aside are restored exactly as they were.
 
-Impostazioni, tema chiaro/scuro e lista giochi stanno in `%APPDATA%\Calibro\calibro.json`. Nelle cartelle dei giochi trovi `calibro.ini` con i valori applicati: puoi anche modificarlo a mano (valori in millesimi, `150` = 15%).
+The interface is in **English and Italian**: switch any time with the **EN | IT** toggle in the left column (next to the light/dark theme toggle). On first launch Calibro follows your Windows language — Italian on Italian Windows, English everywhere else — and remembers your choice. Settings, theme, language and game list live in `%APPDATA%\Calibro\calibro.json`. In game folders you'll find `calibro.ini` with the applied values: you can also edit it by hand (values in thousandths, `150` = 15%).
 
-## Come funziona
+## How it works
 
-Calibro è scritto in **Rust** (interfaccia [egui](https://github.com/emilk/egui), lettura controller con [gilrs](https://gitlab.com/gilrs-project/gilrs)) ed è un unico eseguibile portatile: niente Electron, niente WebView, niente cartelle piene di DLL.
+Calibro is written in **Rust** (interface with [egui](https://github.com/emilk/egui), controller reading with [gilrs](https://gitlab.com/gilrs-project/gilrs)) and is a single portable executable: no Electron, no WebView, no folders full of DLLs.
 
-Il filtro applicato ai giochi è [Durazno](https://github.com/KrossX/Durazno) di KrossX (licenza MIT), un wrapper XInput: le sue DLL (`xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, a 32 e 64 bit) sono incorporate nell'eseguibile e scritte nella cartella del gioco solo quando lo aggiungi. L'unica modifica rispetto all'originale è il nome del file di configurazione, cambiato da `durazno.ini` a `calibro.ini` con una patch binaria della stringa nelle DLL (stessa lunghezza, checksum PE ricalcolato). L'attribuzione completa è in [LICENSES.txt](LICENSES.txt).
+The filter applied to games is a third-party XInput wrapper under the MIT license (full attribution in [LICENSES.txt](LICENSES.txt)): its DLLs (`xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, 32- and 64-bit) are embedded in the executable and written to the game's folder only when you add it. The only change from the original is the configuration file name, changed to `calibro.ini` with a binary patch of the string in the DLLs (same length, PE checksum recalculated).
 
-Calibro non tocca mai file che non ha messo lui: se nella cartella del gioco esiste già una DLL o un INI con lo stesso nome, viene messo da parte con suffisso `.calibro-backup` e ripristinato alla rimozione.
+Calibro never touches files it didn't put there: if a DLL or INI with the same name already exists in the game folder, it is set aside with a `.calibro-backup` suffix and restored on removal.
 
-## Compatibilità e limiti
+## Compatibility and limits
 
-- **Windows 10/11**, controller XInput (nato per l'**Xbox 360 wireless con dongle**, funziona con gli altri pad XInput).
-- Giochi che usano **XInput** e caricano le DLL dalla propria cartella (la stragrande maggioranza). Giochi DirectInput/GameInput o che forzano XInput da System32 non vengono filtrati.
-- Il filtro potrebbe richiedere i runtime Visual C++ 2015 di Microsoft, di solito già presenti su Windows 10/11.
-- La zona morta è per gioco: se aggiungi un gioco nuovo, ricordati di aggiungerlo anche in Calibro.
+- **Windows 10/11**, XInput controllers (born for the **Xbox 360 wireless controller with dongle**, works with other XInput pads).
+- Games that use **XInput** and load DLLs from their own folder (the vast majority). DirectInput/GameInput games, or games that force XInput from System32, are not filtered.
+- The filter may require Microsoft's Visual C++ 2015 runtimes, usually already present on Windows 10/11.
+- The dead zone is per game: when you add a new game, remember to add it in Calibro too.
 
-> ⚠️ **Non usarlo nei giochi online con anti-cheat.** Il filtro è una DLL nella cartella del gioco e potrebbe essere scambiato per un cheat, con rischio di ban. Usalo nei giochi single player.
+> ⚠️ **Do not use it in online games with anti-cheat.** The filter is a DLL in the game folder and could be mistaken for a cheat, with a risk of being banned. Use it in single-player games.
 
-## Build da sorgenti
+## Build from source
 
-Serve [Rust](https://www.rust-lang.org/tools/install) stabile.
+You need stable [Rust](https://www.rust-lang.org/tools/install).
 
 ```powershell
 cargo build --release
-# eseguibile in target\release\Calibro.exe
+# executable in target\release\Calibro.exe
 cargo test --release
 ```
 
-Su Linux si può cross-compilare per Windows con il target `x86_64-pc-windows-gnu` e mingw-w64:
+On Linux you can cross-compile for Windows with the `x86_64-pc-windows-gnu` target and mingw-w64:
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --target x86_64-pc-windows-gnu
 ```
 
-L'icona è generata da `make_icon.py` (Pillow) in `assets/calibro.ico`, multi-risoluzione 16–256 px, e incorporata nell'eseguibile da `build.rs`.
+The icon is generated by `make_icon.py` (Pillow) into `assets/calibro.ico`, multi-resolution 16–256 px, and embedded in the executable by `build.rs`.
 
-## Licenza
+## License
 
-Codice di Calibro: [MIT](LICENSE). Il filtro Durazno incorporato è © KrossX, licenza MIT: vedi [LICENSES.txt](LICENSES.txt). Font Archivo e IBM Plex Mono: SIL Open Font License 1.1.
+Calibro code: [MIT](LICENSE). The embedded XInput filter is MIT-licensed third-party software: see [LICENSES.txt](LICENSES.txt). Archivo and IBM Plex Mono fonts: SIL Open Font License 1.1.
